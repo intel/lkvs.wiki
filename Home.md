@@ -1,1 +1,1 @@
-* How to build RPM for Anolis
+* How to build RPM Package on Anolis OS
