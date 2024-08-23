@@ -1,0 +1,1 @@
+* How to build RPM for Anolis
