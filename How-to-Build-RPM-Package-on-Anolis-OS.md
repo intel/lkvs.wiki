@@ -1,6 +1,6 @@
-# Anoils lkvs RPM package
+# Anolis lkvs RPM package
 * CPU：EMR
-* Anoils version: Anolis OS release 23
+* Anolis version: Anolis OS release 23
 
 ## Preliminary preparation
 1. Network
