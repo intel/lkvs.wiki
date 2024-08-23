@@ -26,11 +26,13 @@ rpmbuild
 
 ## Make RPM software package
 1. SOURCES requires
+
 lkvs source code package: **lkvs.tar**
 kernelsource code package: **linux-6.10.tar.xz**
 avocado-framework package, use command``pip3 download avocado-framework``: **avocado_framework-106.0-py3-none-any.whl**    **setuptools-72.1.0-py3-none-any.whl**
 
 2. SPECS
+
 Command ``rpmdev-newspec`` will create a spec template.
 
 ```
@@ -233,6 +235,7 @@ cp -a %{_builddir}/lkvs %{buildroot}/usr/local
 ```
 
 3. Generate RPM package
+
 Command ``rpmbuild -bb SPECS/lkvs.spec`` creates an RPM package, the created package is in``rpmbuild/RPMS``.
 
 Command ``rpmbuild -bs SPECS/lkvs.spec`` creates an SRPM package, the created package is in``rpmbuild/SRPMS``.
