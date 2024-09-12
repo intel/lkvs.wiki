@@ -1,6 +1,6 @@
-# Anolis lkvs RPM package
-* CPU：EMR
-* Anolis version: Anolis OS release 23
+# Anoils lkvs RPM package
+CPU：EMR
+Anoils version: Anolis OS release 23
 
 ## Preliminary preparation
 1. Network
@@ -26,13 +26,11 @@ rpmbuild
 
 ## Make RPM software package
 1. SOURCES requires
-
 lkvs source code package: **lkvs.tar**
-kernelsource code package: **linux-6.10.tar.xz**
-avocado-framework package, use command``pip3 download avocado-framework``: **avocado_framework-106.0-py3-none-any.whl**    **setuptools-72.1.0-py3-none-any.whl**
+kernel source code package: **linux-6.10.tar.xz**
+idxd-config source: **idxd-config.tar**
 
 2. SPECS
-
 Command ``rpmdev-newspec`` will create a spec template.
 
 ```
@@ -46,11 +44,9 @@ URL:      https://github.com/intel/lkvs
 Source0:  lkvs.tar
 Source1:  linux-6.10.tar.xz
 Source2:  idxd-config.tar
-Source3:  avocado_framework-106.0-py3-none-any.whl
-Source4:  setuptools-72.1.0-py3-none-any.whl
 
 BuildRequires:  gcc make gcc-c++ automake kernel-devel libcap-devel automake m4 libtool asciidoc xmlto uuid uuid-devel libuuid-devel json-c-devel zlib-devel openssl-devel python3-pip pciutils-devel gettext
-Requires: msr-tools stress perf hwloc gcc cpuid
+Requires: msr-tools stress perf hwloc-gui gcc cpuid python3-pip
 
 # Disable the debugging package
 %global debug_package %{nil}
@@ -98,6 +94,10 @@ pushd %{_builddir}/lkvs/BM/avx512vbmi
 %make_build
 popd
 
+pushd %{_builddir}/lkvs/BM/telemetry
+%make_build
+popd
+
 pushd %{_builddir}/lkvs/BM/umip
 %make_build
 popd
@@ -122,9 +122,6 @@ popd
 pushd %{_builddir}/idxd-config
 make install DESTDIR=%{buildroot}
 popd
-
-# install avocado-framework
-pip3 install --no-index --find-links=%{buildroot} %{SOURCE3} %{SOURCE4}
 
 # Since lkvs does not have an install process and is designed with multiple executable scripts, all relevant files are directly packaged into the RPM package.
 mkdir -p %{buildroot}/usr/local
@@ -235,7 +232,6 @@ cp -a %{_builddir}/lkvs %{buildroot}/usr/local
 ```
 
 3. Generate RPM package
-
 Command ``rpmbuild -bb SPECS/lkvs.spec`` creates an RPM package, the created package is in``rpmbuild/RPMS``.
 
 Command ``rpmbuild -bs SPECS/lkvs.spec`` creates an SRPM package, the created package is in``rpmbuild/SRPMS``.
@@ -272,12 +268,15 @@ Installed (but unpackaged) file(s) found:
 ```
 A quick solution is to add all the listed files to the %file field.
 
+- In order to reduce the number of files in the %file field, you can delete the ``.git`` and ``.github`` directory under lkvs. By doing this, the %file field can be stripped of files starting with /usr/local/lkvs/.git or /usr/local/lkvs/.github.
+
 - In order to be able to execute all test cases with one click, an execution script is required, which may be similar to：
 ```
 #!/usr/bin/env python3
 
 import os
 import subprocess
+import sys
 
 intel_dir = os.path.dirname(os.path.realpath(__file__))
 
@@ -286,7 +285,6 @@ tests = [
             ["avx512vbmi", "tests-avx512vbmi"],
             ["cstate", "tests-cstate"],
             ["dsa", "tests-dsa1"],
-            ["dsa", "tests-iax"],
             ["ifs", "tests-ifs"],
             ["pmu", "tests-pmu"],
             ["pstate", "tests-pstate"],
@@ -296,7 +294,41 @@ tests = [
             ["umip", "tests-umip"],
             ["xsave", "tests-xsave"]]
 
+# Mapping of CPU family IDs to platform names
+cpu_family_mapping = {
+        '143': 'spr',
+        '207': 'emr',
+        '173': 'gnr',
+}
+
+def get_cpu_family_id():
+    # Run the 'lscpu' command and capture its output
+    result = subprocess.run(['/usr/bin/lscpu'], capture_output=True, text=True, check=True)
+
+    # Split the output into lines
+    output_lines = result.stdout.splitlines()
+
+    # Find the line containing "Model:" and extract the family ID
+    for line in output_lines:
+        if "Model:" in line:
+            # Assuming the family ID follows 'Model:' and is separated by spaces
+            family_id = line.split(':')[1].strip()
+            return family_id
+
+    # If "Model:" line is not found, raise an exception
+    raise ValueError("'Model:' entry not found in lscpu output")
+
+def install_package(package):
+    log_file = os.path.join(intel_dir, "log.txt")
+    with open(log_file, 'w') as log_file:
+        subprocess.check_call(
+            [sys.executable, "-m", "pip", "install", package],
+            stdout=log_file,
+            stderr=log_file
+        )
+
 def set_up():
+    install_package("avocado-framework")
     DIR_CONFIG_AVOCADO = "/root/.config/avocado"
     CONFIG_AVOCADO = os.path.join(DIR_CONFIG_AVOCADO, "avocado.conf")
     
@@ -310,11 +342,12 @@ def run_test():
     ret = 0
     log_file = os.path.join(intel_dir, "log.txt")
     os.chdir(f'{intel_dir}/BM')
-    
-    with open(log_file, 'w') as log_file:
+    platform = cpu_family_mapping.get(get_cpu_family_id())
+
+    with open(log_file, 'a') as log_file:
         for t in tests:
             result = subprocess.run(
-                ["python3", "runtests.py", "-f", t[0], "-t", f"{intel_dir}/scenario/emr-oe/{t[1]}"],
+                ["python3", "runtests.py", "-f", t[0], "-t", f"{intel_dir}/scenario/{platform}-oe/{t[1]}"],
                 stdout=log_file,
                 stderr=log_file
             )
@@ -322,7 +355,7 @@ def run_test():
                 print("[PASS]%s: %s test successfully!" % (t[0], t[1]))
             else:
                 print("[FAIL]%s: %s test failed!" % (t[0], t[1]))
-            ret += 1
+                ret += 1
 
     if ret != 0:
         print("Test failed!")
@@ -330,7 +363,10 @@ def run_test():
         print("Test successfully!")
 
 if __name__ == "__main__":
+    print("Satrt install the execution framework.")
     set_up()
+    print()
+    print("Start tests!")
     run_test()
 ```
 **Note: the script above should in lkvs.tar.**
